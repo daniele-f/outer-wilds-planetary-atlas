@@ -1,5 +1,7 @@
 .attlerock-viewer { margin: 0 0 1rem; padding: .5rem; border: 1px solid #6f614a; border-radius: .7rem; background: #100e11; color: #f1e7d6; }
-.attlerock-viewport, .attlerock-viewport model-viewer { width: 100%; height: clamp(245px, 42vh, 480px); }
-.attlerock-viewport { background: radial-gradient(ellipse at 42% 42%, #26202a, #100e11 74%); border-radius: .4rem; overflow: hidden; }
-.attlerock-viewport model-viewer { display: block; touch-action: none; }
+.attlerock-viewport { width: 100%; height: clamp(245px, 42vh, 480px); background: radial-gradient(ellipse at 42% 42%, #26202a, #100e11 74%); border-radius: .4rem; overflow: hidden; }
+.attlerock-viewport canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.attlerock-viewport canvas:focus-visible { outline: 2px solid #e8ad66; outline-offset: -2px; }
 .attlerock-viewer figcaption, .attlerock-viewer p { margin: .45rem 0 0; color: #d3c3ae; font-size: .78rem; line-height: 1.45; text-align: center; }
+.attlerock-loading { display: grid; justify-items: center; gap: .25rem; }
+.attlerock-loading progress { width: min(16rem, 85%); height: .4rem; accent-color: #e8ad66; }
