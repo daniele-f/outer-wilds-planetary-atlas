@@ -9,6 +9,7 @@
     "test": "vitest"
   },
   "dependencies": {
+    "@google/model-viewer": "4.4.0",
     "@vitejs/plugin-react": "^5.1.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

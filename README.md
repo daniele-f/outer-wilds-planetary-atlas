@@ -1,11 +1,11 @@
 # Outer Wilds Planetary Atlas
 
-An interactive, spoiler-conscious atlas of the *Outer Wilds* solar system. The project uses React, TypeScript, Vite, CSS, and procedural SVG artwork—no backend or external game assets required.
+An interactive, spoiler-conscious atlas of the *Outer Wilds* solar system. The project uses React, TypeScript, Vite, CSS, and procedural SVG artwork and an interactive 3D terrain viewer.
 
 ## Features
 
 - Animated planets, moons, nested orbits, and selectable celestial bodies
-- Interactive Attlerock terrain preview with drag-to-orbit, zoom, and a higher-detail view when the camera is still
+- Interactive Attlerock viewer with the original Outer Wilds terrain, drag-to-orbit, and zoom
 - Binary Hourglass Twins with a reversing sand-transfer animation
 - Eccentric Interloper orbit with an anti-solar comet tail
 - Quantum Moon proximity escapes and five-escape stabilization behavior
