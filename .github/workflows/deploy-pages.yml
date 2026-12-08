@@ -34,6 +34,28 @@ jobs:
       - name: Build website
         run: npm run build
 
+      - name: Check out progressive Attlerock preview
+        uses: actions/checkout@v7
+        with:
+          # Pin the tested preview separately from the production source.
+          ref: b8c712a0fb82ab36e8a8caf9c82cb8fe32cd7e99
+          path: .pages-preview
+          persist-credentials: false
+
+      - name: Build progressive Attlerock preview
+        working-directory: .pages-preview
+        run: |
+          npm ci
+          npm run build -- --base /outer-wilds-planetary-atlas/preview/
+
+      - name: Add preview under its own URL
+        run: |
+          test -f .pages-preview/dist/index.html
+          test -s .pages-preview/dist/models/attlerock/preview.glb
+          grep -q '/outer-wilds-planetary-atlas/preview/assets/' .pages-preview/dist/index.html
+          test ! -e dist/preview
+          mv .pages-preview/dist dist/preview
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v6
 
