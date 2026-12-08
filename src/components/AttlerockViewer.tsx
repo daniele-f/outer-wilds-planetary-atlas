@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import terrainUrl from '../assets/attlerock-game-terrain.glb?url';
 import './attlerock-viewer.css';
+
+const terrainUrl = `${import.meta.env.BASE_URL}models/attlerock/scene.gltf`;
 
 export default function AttlerockViewer() {
   const host = useRef<HTMLDivElement>(null);
@@ -19,7 +20,9 @@ export default function AttlerockViewer() {
       try {
         await import('@google/model-viewer');
         if (!active || !container) return;
-        viewer.setAttribute('alt', 'The Attlerock, original Outer Wilds terrain');
+        viewer.setAttribute('alt', "The Attlerock with the Eye Signal Locator, Esker's camp, and the lunar lookout");
+        viewer.setAttribute('camera-target', '0m 0m 0m');
+        viewer.setAttribute('camera-orbit', '25deg 145deg 330m');
         viewer.setAttribute('camera-controls', '');
         viewer.setAttribute('touch-action', 'none');
         viewer.setAttribute('interaction-prompt', 'none');
@@ -51,7 +54,7 @@ export default function AttlerockViewer() {
         setStatus('loading');
         setAttempt(value => value + 1);
       }}>Retry</button></p>}
-      <figcaption>Drag to orbit · Scroll or pinch to zoom<br />Original terrain from Outer Wilds · Mobius Digital</figcaption>
+      <figcaption>Drag to orbit · Scroll or pinch to zoom<br />Original scene from Outer Wilds · Mobius Digital</figcaption>
     </figure>
   );
 }

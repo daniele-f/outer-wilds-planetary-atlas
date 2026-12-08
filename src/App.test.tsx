@@ -12,6 +12,8 @@ import { getBody } from './data/celestialBodies';
 import { circularPosition, composePoint } from './lib/orbits';
 import { ATLAS_VIEW_BOX, worldPointToClient } from './lib/svgViewport';
 
+vi.mock('@google/model-viewer', () => ({}));
+
 class ControlledFrames {
   private callback: FrameCallback | null = null;
 
