@@ -18,6 +18,26 @@
 }
 
 .attlerock-viewer__canvas:active { cursor: grabbing; }
+.attlerock-viewer__pick {
+  position: relative;
+  display: block;
+  margin-bottom: .5rem;
+  padding: .5rem .65rem;
+  border: 1px solid #766950;
+  border-radius: .36rem;
+  color: #f1e7d6;
+  text-align: center;
+  font-size: .82rem;
+}
+.attlerock-viewer__pick:focus-within { outline: 2px solid #e8b575; }
+.attlerock-viewer__pick input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.attlerock-viewer__game { height: clamp(245px, 42vh, 480px); }
 .attlerock-viewer__controls { display: flex; justify-content: center; gap: .4rem; margin-top: .45rem; }
 .attlerock-viewer__controls button {
   min-width: 2.45rem;

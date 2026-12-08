@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { createElement, useEffect, useRef, useState, type PointerEvent } from 'react';
 import './attlerock-viewer.css';
 
 type Point = readonly [number, number, number];
@@ -74,6 +74,72 @@ const orbitTerrain = makeTerrain(48,96,false);
 let detailTerrain: ReturnType<typeof makeTerrain> | undefined;
 const light = unit([-0.65,0.65,0.85]);
 const tones = Array.from({ length: 256 }, (_,i) => `rgb(${Math.min(255,i+12)},${Math.min(255,i+5)},${i})`);
+const modelViewerModule = 'https://ajax.googleapis.com/ajax/libs/model-viewer/4.4.0/model-viewer.min.js';
+let lastGameTerrain: File | null = null;
+
+function LocalGameTerrain({ file, onBack }: { file: File; onBack: () => void }) {
+  const [url,setUrl]=useState<string | null>(null);
+  const [failed,setFailed]=useState(false);
+  const [loaded,setLoaded]=useState(false);
+  const element=useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    setUrl(null);
+    setFailed(false);
+    setLoaded(false);
+    let active=true;
+    let localUrl: string | null=null;
+    void (async () => {
+      try {
+        const header=new DataView(await file.slice(0,12).arrayBuffer());
+        if (header.byteLength!==12 || header.getUint32(0,true)!==0x46546c67
+            || header.getUint32(4,true)!==2 || header.getUint32(8,true)!==file.size) throw new Error('Invalid GLB');
+        if (!customElements.get('model-viewer')) await import(/* @vite-ignore */ modelViewerModule);
+        if (!active) return;
+        if (!customElements.get('model-viewer')) throw new Error('Viewer did not register');
+        localUrl=URL.createObjectURL(file);
+        setUrl(localUrl);
+      } catch {
+        if (active) setFailed(true);
+      }
+    })();
+    return () => {
+      active=false;
+      if (localUrl) URL.revokeObjectURL(localUrl);
+    };
+  }, [file]);
+  useEffect(() => {
+    const viewer=element.current;
+    if (!viewer || !url) return;
+    const handleLoad=() => setLoaded(true);
+    const handleError=() => setFailed(true);
+    viewer.addEventListener('load',handleLoad);
+    viewer.addEventListener('error',handleError);
+    viewer.setAttribute('src',url);
+    return () => {
+      viewer.removeEventListener('load',handleLoad);
+      viewer.removeEventListener('error',handleError);
+      viewer.removeAttribute('src');
+    };
+  }, [url]);
+  return (
+    <>
+      {url && !failed && createElement('model-viewer', {
+        ref: element,
+        className: 'attlerock-viewer__canvas attlerock-viewer__game',
+        alt: 'Attlerock terrain from Outer Wilds',
+        'camera-controls': '',
+        'interaction-prompt': 'none',
+        'touch-action': 'none',
+        'min-camera-orbit': 'auto auto 5%',
+      })}
+      {failed ? <p role="alert">Couldn’t open this model. Select the exported GLB and check that your browser can load the 3D viewer.</p>
+        : !loaded && <p role="status">Opening in-game terrain…</p>}
+      <div className="attlerock-viewer__controls">
+        <button type="button" onClick={onBack}>Return to recreation</button>
+      </div>
+    </>
+  );
+}
 
 function draw(canvas: HTMLCanvasElement, view: View, orbiting: boolean) {
   const ctx=canvas.getContext('2d');
@@ -122,6 +188,7 @@ function draw(canvas: HTMLCanvasElement, view: View, orbiting: boolean) {
 export default function AttlerockViewer() {
   const canvasRef=useRef<HTMLCanvasElement>(null);
   const [unavailable,setUnavailable]=useState(false);
+  const [gameTerrain,setGameTerrain]=useState<File | null>(lastGameTerrain);
   const view=useRef({ ...initialView });
   const pending=useRef<number | null>(null);
   const fingers=useRef(new Map<number,{ x:number; y:number }>());
@@ -178,6 +245,17 @@ export default function AttlerockViewer() {
   };
   return (
     <figure className="attlerock-viewer" aria-label="Interactive Attlerock terrain">
+      <label className="attlerock-viewer__pick">
+        <span>{gameTerrain ? 'Choose another terrain file' : 'Open in-game terrain (.glb)'}</span>
+        <input type="file" accept=".glb,model/gltf-binary" aria-label="Open in-game terrain (.glb)" onChange={(event)=>{
+          const file=event.currentTarget.files?.[0];
+          if (file) setGameTerrain(lastGameTerrain=file);
+          event.currentTarget.value='';
+        }} />
+      </label>
+      {gameTerrain && <LocalGameTerrain key={`${gameTerrain.name}:${gameTerrain.size}:${gameTerrain.lastModified}`} file={gameTerrain}
+        onBack={()=>setGameTerrain(lastGameTerrain=null)} />}
+      <div hidden={gameTerrain !== null}>
       <canvas ref={canvasRef} className="attlerock-viewer__canvas" tabIndex={0}
         aria-label="Attlerock 3D terrain. Use arrow keys to rotate and plus or minus to zoom."
         onPointerDown={(event)=>{
@@ -208,7 +286,9 @@ export default function AttlerockViewer() {
         <button type="button" onClick={()=>{ view.current={ ...initialView }; render(); }}>Reset view</button>
         <button type="button" onClick={()=>zoomBy(1.2)} aria-label="Zoom in">+</button>
       </div>
-      <figcaption>Drag to orbit · Scroll or pinch to zoom<br />Stylized terrain study · Unofficial fan recreation</figcaption>
+      </div>
+      <figcaption>{gameTerrain ? 'Local game terrain · The file stays in this browser' :
+        <>Drag to orbit · Scroll or pinch to zoom<br />Stylized terrain study · Unofficial fan recreation</>}</figcaption>
     </figure>
   );
 }
