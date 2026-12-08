@@ -1,4 +1,7 @@
+import { lazy, Suspense } from 'react';
 import { NAVIGATION_BODY_IDS, getBody, type BodyId, type CelestialBody } from '../data/celestialBodies';
+
+const AttlerockViewer = lazy(() => import('./AttlerockViewer'));
 
 type InfoPanelProps = Readonly<{
   body: CelestialBody;
@@ -58,6 +61,11 @@ export function InfoPanel({ body, onClose, onSelectBody, onFocusBody, onNavigate
       </header>
 
       <div className="info-panel__scroll">
+        {body.id === 'attlerock' && !closing && (
+          <Suspense fallback={<p role="status">Loading 3D terrain…</p>}>
+            <AttlerockViewer />
+          </Suspense>
+        )}
         <p className="info-panel__tagline">{body.tagline}</p>
         <p className="info-panel__description">{body.pitch}</p>
 
