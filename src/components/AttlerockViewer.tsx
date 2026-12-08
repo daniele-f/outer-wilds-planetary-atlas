@@ -1,7 +1,46 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ModelViewerElement } from '@google/model-viewer';
 import './attlerock-viewer.css';
 
 const terrainUrl = `${import.meta.env.BASE_URL}models/attlerock/scene.gltf`;
+const smokeMaterials = new Set(['Effects_HEA_SmokeColumn_Short_mat', 'Effects_HEA_SmokeColumn_Tall_mat']);
+
+function animateCampfireSmoke(viewer: ModelViewerElement) {
+  const samplers = (viewer.model?.materials ?? [])
+    .filter(material => smokeMaterials.has(material.name))
+    .map(material => material.pbrMetallicRoughness.baseColorTexture?.texture?.sampler)
+    .filter(sampler => sampler != null);
+  if (!samplers.length) return;
+
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let frame = 0;
+  let previousTime: number | undefined;
+  let offset = 0;
+  function tick(time: number) {
+    // Both columns have decreasing V coordinates from the fire to the tip.
+    offset = (offset + (time - (previousTime ?? time)) / 12000) % 1;
+    previousTime = time;
+    for (const sampler of samplers) sampler.setOffset({ u: 0, v: offset });
+    frame = requestAnimationFrame(tick);
+  }
+  function updatePlayback() {
+    cancelAnimationFrame(frame);
+    previousTime = undefined;
+    if (viewer.modelIsVisible && !document.hidden && !reducedMotion.matches) {
+      frame = requestAnimationFrame(tick);
+    }
+  }
+  reducedMotion.addEventListener('change', updatePlayback);
+  document.addEventListener('visibilitychange', updatePlayback);
+  viewer.addEventListener('model-visibility', updatePlayback);
+  updatePlayback();
+  return () => {
+    cancelAnimationFrame(frame);
+    reducedMotion.removeEventListener('change', updatePlayback);
+    document.removeEventListener('visibilitychange', updatePlayback);
+    viewer.removeEventListener('model-visibility', updatePlayback);
+  };
+}
 
 export default function AttlerockViewer() {
   const host = useRef<HTMLDivElement>(null);
@@ -13,7 +52,12 @@ export default function AttlerockViewer() {
     if (!container) return;
     let active = true;
     const viewer = document.createElement('model-viewer');
-    const loaded = () => setStatus('ready');
+    let stopSmoke: (() => void) | undefined;
+    const loaded = () => {
+      stopSmoke?.();
+      stopSmoke = animateCampfireSmoke(viewer);
+      setStatus('ready');
+    };
     const failed = () => setStatus('error');
 
     async function openTerrain() {
@@ -40,6 +84,7 @@ export default function AttlerockViewer() {
     void openTerrain();
     return () => {
       active = false;
+      stopSmoke?.();
       viewer.removeEventListener('load', loaded);
       viewer.removeEventListener('error', failed);
       viewer.remove();
