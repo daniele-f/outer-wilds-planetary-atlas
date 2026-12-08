@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { act } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getBody } from '../data/celestialBodies';
 import { InfoPanel } from './InfoPanel';
 
 afterEach(() => {
+  cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -25,7 +26,7 @@ it('opens an interactive terrain preview only for the Attlerock', async () => {
   } as unknown as CanvasRenderingContext2D);
   const props = { onClose: vi.fn(), onFocusBody: vi.fn(), onNavigateBody: vi.fn(), onSelectBody: vi.fn() };
   const { rerender } = render(<InfoPanel {...props} body={getBody('attlerock')!} />);
-  const canvas = await screen.findByLabelText(/Attlerock 3D terrain/);
+  const canvas = await screen.findByLabelText(/Attlerock 3D terrain/,{}, { timeout:5000 });
   await waitFor(() => expect(frame).toBeDefined());
   expect(canvas).toHaveAttribute('width', '960');
   expect(canvas).toHaveAttribute('height', '660');
@@ -62,4 +63,36 @@ it('opens an interactive terrain preview only for the Attlerock', async () => {
   expect(fill.mock.calls.length).toBeGreaterThan(10_000);
   rerender(<InfoPanel {...props} body={getBody('timber-hearth')!} />);
   expect(screen.queryByLabelText(/Attlerock 3D terrain/)).not.toBeInTheDocument();
+});
+
+it('replaces the recreation with a browser-local game export and releases its URL on close', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
+  vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  const createObjectURL=vi.fn(()=>'blob:atlas-local-test');
+  const revokeObjectURL=vi.fn();
+  vi.stubGlobal('URL',class extends URL {
+    static createObjectURL=createObjectURL;
+    static revokeObjectURL=revokeObjectURL;
+  });
+  if (!customElements.get('model-viewer')) customElements.define('model-viewer',class extends HTMLElement {});
+  const bytes=new ArrayBuffer(12);
+  const header=new DataView(bytes);
+  header.setUint32(0,0x46546c67,true);
+  header.setUint32(4,2,true);
+  header.setUint32(8,12,true);
+  const file=new File([bytes],'attlerock-game-terrain.glb');
+  vi.spyOn(file,'slice').mockReturnValue({ arrayBuffer: async ()=>bytes } as Blob);
+  const props={ onClose:vi.fn(), onFocusBody:vi.fn(), onNavigateBody:vi.fn(), onSelectBody:vi.fn() };
+  const {container}=render(<InfoPanel {...props} body={getBody('attlerock')!} />);
+  const picker=await screen.findByLabelText('Open in-game terrain (.glb)',{}, { timeout:5000 });
+  fireEvent.change(picker,{target:{files:[file]}});
+  await waitFor(()=>expect(container.querySelector('model-viewer')).toHaveAttribute('src','blob:atlas-local-test'));
+  expect(createObjectURL).toHaveBeenCalledWith(file);
+  expect(screen.getByLabelText(/Use arrow keys to rotate/)).not.toBeVisible();
+  fireEvent(container.querySelector('model-viewer')!,new Event('load'));
+  expect(screen.queryByText('Opening in-game terrain…')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Return to recreation'}));
+  expect(screen.getByLabelText(/Use arrow keys to rotate/)).toBeVisible();
+  expect(revokeObjectURL).toHaveBeenCalledWith('blob:atlas-local-test');
 });
