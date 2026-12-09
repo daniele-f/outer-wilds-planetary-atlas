@@ -1,3 +1,4 @@
+import type { AnimationClock } from '../hooks/useAnimationClock';
 import { forwardRef } from 'react';
 import type { BodyId, CelestialBody as CelestialBodyRecord } from '../data/celestialBodies';
 import type { Point } from '../types/celestial';
@@ -11,11 +12,12 @@ type MoonProps = Readonly<{
   onActivate: (id: BodyId, source: ActivationSource, clientPoint?: Point) => void;
   idPrefix?: string | undefined;
   hitRadius?: number | undefined;
+  modelClock?: AnimationClock | undefined;
   labelFontSize?: number | undefined;
 }>;
 
 export const Moon = forwardRef<SVGGElement, MoonProps>(function Moon(
-  { body, selected, hovered = false, onActivate, idPrefix, hitRadius, labelFontSize },
+  { body, selected, hovered = false, onActivate, idPrefix, hitRadius, labelFontSize, modelClock },
   ref,
 ) {
   if (body.orbit === undefined) return null;
@@ -30,6 +32,7 @@ export const Moon = forwardRef<SVGGElement, MoonProps>(function Moon(
           hovered={hovered}
           onActivate={onActivate}
           compact
+          modelClock={modelClock}
           idPrefix={idPrefix}
           hitRadius={hitRadius}
           labelFontSize={labelFontSize}

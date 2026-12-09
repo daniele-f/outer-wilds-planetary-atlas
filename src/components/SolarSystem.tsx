@@ -1,3 +1,4 @@
+import type { ArtworkMode } from '../types/celestial';
 import {
   forwardRef,
   useCallback,
@@ -133,7 +134,7 @@ export type SolarSystemProps = Readonly<{
   focusViewportOffsetY?: number;
   /** CSS pixels occupied by overlays that should not contain an indicator. */
   offscreenInsets?: Readonly<{ right: number; bottom: number }>;
-  imageArtworkEnabled?: boolean;
+  artworkMode?: ArtworkMode;
   backgroundPreset?: BackgroundPreset;
 }>;
 
@@ -205,7 +206,7 @@ export const SolarSystem = forwardRef<SolarSystemHandle, SolarSystemProps>(funct
     focusViewportOffsetX = 0,
     focusViewportOffsetY = 0,
     offscreenInsets = { right: 0, bottom: 0 },
-    imageArtworkEnabled = false,
+    artworkMode = 'default',
     backgroundPreset = 'deep-space',
   },
   ref,
@@ -848,7 +849,7 @@ export const SolarSystem = forwardRef<SolarSystemHandle, SolarSystemProps>(funct
       onWheel={camera.handlers.onWheel}
       onDragStart={camera.handlers.onDragStart}
     >
-      <ImageArtworkContext.Provider value={imageArtworkEnabled}>
+      <ImageArtworkContext.Provider value={artworkMode === 'alternative'}>
       <svg className="atlas-background" viewBox={viewBox} preserveAspectRatio="none" aria-hidden="true">
         <Starfield idPrefix={`${sceneId}-background`} preset={backgroundPreset} />
       </svg>
@@ -997,6 +998,7 @@ export const SolarSystem = forwardRef<SolarSystemHandle, SolarSystemProps>(funct
               />
               {moon === undefined ? null : (
                 <Moon
+                  modelClock={artworkMode === '3d' && moon.id === 'attlerock' ? clock : undefined}
                   ref={(node) => { moonRefs.current[moon.id] = node; }}
                   body={moon}
                   selected={selectedId === moon.id}

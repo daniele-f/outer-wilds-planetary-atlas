@@ -1,7 +1,25 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useId, useState } from 'react';
 import { NAVIGATION_BODY_IDS, getBody, type BodyId, type CelestialBody } from '../data/celestialBodies';
 
 const AttlerockViewer = lazy(() => import('./AttlerockViewer'));
+
+function AttlerockModelDisclosure() {
+  const [open, setOpen] = useState(false);
+  const modelId = useId();
+  return (
+    <div className="info-panel__model">
+      <button type="button" className="info-panel__model-button" aria-expanded={open}
+        aria-controls={modelId} onClick={() => setOpen(current => !current)}>
+        {open ? 'Hide 3D model' : 'Show 3D model'}
+      </button>
+      <div id={modelId} hidden={!open}>
+        {open && <Suspense fallback={<p role="status">Loading 3D terrain…</p>}>
+          <AttlerockViewer />
+        </Suspense>}
+      </div>
+    </div>
+  );
+}
 
 type InfoPanelProps = Readonly<{
   body: CelestialBody;
@@ -61,11 +79,7 @@ export function InfoPanel({ body, onClose, onSelectBody, onFocusBody, onNavigate
       </header>
 
       <div className="info-panel__scroll">
-        {body.id === 'attlerock' && !closing && (
-          <Suspense fallback={<p role="status">Loading 3D terrain…</p>}>
-            <AttlerockViewer />
-          </Suspense>
-        )}
+        {body.id === 'attlerock' && !closing && <AttlerockModelDisclosure />}
         <p className="info-panel__tagline">{body.tagline}</p>
         <p className="info-panel__description">{body.pitch}</p>
 

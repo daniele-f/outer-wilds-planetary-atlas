@@ -1,3 +1,4 @@
+import type { ArtworkMode } from '../types/celestial';
 import { useEffect, useRef, useState } from 'react';
 import { BACKGROUND_PRESETS, backgroundPresetLabel, type BackgroundPreset } from './Starfield';
 
@@ -6,34 +7,51 @@ type SettingsMenuProps = Readonly<{
   panelOpen: boolean;
   orbitsHidden: boolean;
   labelsHidden: boolean;
+  showFps: boolean;
   spoilersEnabled: boolean;
   musicAutoplayEnabled: boolean;
-  imageArtworkEnabled: boolean;
+  artworkMode: ArtworkMode;
   backgroundPreset: BackgroundPreset;
   onToggleOpen: () => void;
   onRequestClose: () => void;
   onToggleOrbits: () => void;
   onToggleLabels: () => void;
+  onToggleFps: () => void;
   onToggleSpoilers: () => void;
   onToggleMusicAutoplay: () => void;
-  onToggleImageArtwork: () => void;
+  onChangeArtwork: (mode: ArtworkMode) => void;
   onChangeBackground: (preset: BackgroundPreset) => void;
 }>;
+
+function SettingSwitch({ label, checked, onToggle, className }: Readonly<{
+  label: string;
+  checked: boolean;
+  onToggle: () => void;
+  className?: string;
+}>) {
+  return (
+    <button className={className} type="button" role="switch" aria-checked={checked} onClick={onToggle}>
+      {label}<span aria-hidden="true" className="settings-switch-track" />
+    </button>
+  );
+}
 
 export function SettingsMenu({
   open,
   panelOpen,
   orbitsHidden,
   labelsHidden,
+  showFps,
   onToggleOpen,
   onRequestClose,
   onToggleOrbits,
   onToggleLabels,
+  onToggleFps,
   onToggleSpoilers,
   musicAutoplayEnabled,
   onToggleMusicAutoplay,
-  imageArtworkEnabled,
-  onToggleImageArtwork,
+  artworkMode,
+  onChangeArtwork,
   backgroundPreset,
   onChangeBackground,
   spoilersEnabled,
@@ -68,29 +86,26 @@ export function SettingsMenu({
       </button>
       {open ? (
         <div className={`atlas-settings__menu${panelOpen ? ' atlas-settings__menu--panel-open' : ''}`} role="group" aria-label="Map display settings">
-          <button type="button" aria-pressed={labelsHidden} onClick={onToggleLabels}>
-            <span aria-hidden="true">{labelsHidden ? '○' : '●'}</span>
-            <span>{labelsHidden ? 'Show planet names' : 'Hide planet names'}</span>
-          </button>
-          <button type="button" aria-pressed={orbitsHidden} onClick={onToggleOrbits}>
-            <span aria-hidden="true">{orbitsHidden ? '○' : '●'}</span>
-            <span>{orbitsHidden ? 'Show orbit lines' : 'Hide orbit lines'}</span>
-          </button>
-          <button type="button" aria-pressed={musicAutoplayEnabled} onClick={onToggleMusicAutoplay}>
-            <span aria-hidden="true">{musicAutoplayEnabled ? '●' : '○'}</span>
-            <span>{musicAutoplayEnabled ? 'Disable autoplay music' : 'Enable autoplay music'}</span>
-          </button>
-          <button type="button" aria-pressed={imageArtworkEnabled} onClick={onToggleImageArtwork}>
-            <span aria-hidden="true">{imageArtworkEnabled ? '●' : '○'}</span>
-            <span>{imageArtworkEnabled ? 'Use default artwork' : 'Use alternative artwork'}</span>
-          </button>
+          <SettingSwitch label="Planet names" checked={!labelsHidden} onToggle={onToggleLabels} />
+          <SettingSwitch label="Orbit lines" checked={!orbitsHidden} onToggle={onToggleOrbits} />
+          <SettingSwitch label="FPS counter" checked={showFps} onToggle={onToggleFps} />
+          <SettingSwitch label="Autoplay music" checked={musicAutoplayEnabled} onToggle={onToggleMusicAutoplay} />
+          <fieldset className="artwork-selector">
+            <legend>Current artwork</legend>
+            <div className="artwork-options">
+              {(['default', 'alternative', '3d'] as const).map(mode => (
+                <label key={mode}>
+                  <input type="radio" name="current-artwork" value={mode} checked={artworkMode === mode}
+                    onChange={() => onChangeArtwork(mode)} />
+                  <span>{mode === '3d' ? '3D' : mode === 'default' ? 'Default' : 'Alternative'}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <button type="button" onClick={() => setBackgroundModalOpen(true)}>
             <span aria-hidden="true">◌</span><span>Change background</span>
           </button>
-          <button className="atlas-settings__spoiler-option" type="button" aria-pressed={spoilersEnabled} onClick={onToggleSpoilers}>
-            <span aria-hidden="true">{spoilersEnabled ? '●' : '○'}</span>
-            <span>{spoilersEnabled ? 'Hide spoilers' : 'Show spoilers'}</span>
-          </button>
+          <SettingSwitch className="atlas-settings__spoiler-option" label="Show spoilers" checked={spoilersEnabled} onToggle={onToggleSpoilers} />
         </div>
       ) : null}
       {backgroundModalOpen ? <div className="background-modal-backdrop" onPointerDown={() => setBackgroundModalOpen(false)}>

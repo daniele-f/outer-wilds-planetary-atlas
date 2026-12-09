@@ -18,3 +18,5 @@ export interface OrbitConfig {
   /** Ellipse eccentricity, where zero is circular. */
   readonly eccentricity?: number;
 }
+
+export type ArtworkMode = 'default' | 'alternative' | '3d';

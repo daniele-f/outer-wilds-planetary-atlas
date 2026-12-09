@@ -1,3 +1,5 @@
+import { AttlerockMapArtwork } from './AttlerockMapArtwork';
+import type { AnimationClock } from '../hooks/useAnimationClock';
 import {
   forwardRef,
   createContext,
@@ -22,6 +24,7 @@ type CelestialBodyProps = Readonly<{
   compact?: boolean;
   idPrefix?: string | undefined;
   hitRadius?: number | undefined;
+  modelClock?: AnimationClock | undefined;
   labelFontSize?: number | undefined;
   interactive?: boolean;
   artworkRef?: Ref<SVGGElement>;
@@ -245,7 +248,7 @@ if (id === 'orbital-probe-cannon') {
 }
 
 export const CelestialBody = forwardRef<SVGGElement, CelestialBodyProps>(function CelestialBody(
-  { body, selected, hovered = false, onActivate, compact = false, idPrefix, hitRadius, labelFontSize, interactive = true, artworkRef, musicPulseKey },
+  { body, selected, hovered = false, onActivate, compact = false, idPrefix, hitRadius, labelFontSize, interactive = true, artworkRef, musicPulseKey, modelClock },
   ref,
 ) {
   const reactId = useId();
@@ -253,6 +256,7 @@ export const CelestialBody = forwardRef<SVGGElement, CelestialBodyProps>(functio
   const radius = BODY_VISUAL_RADII[body.id];
   const resolvedHitRadius = hitRadius ?? BODY_HIT_RADII[body.id];
   const labelOffset = Math.max(compact ? 9 : 20, (labelFontSize ?? 10) * 0.9);
+  const artwork = <BodyArtwork id={body.id} radius={radius} idPrefix={definitionPrefix} musicPulseKey={musicPulseKey} />;
   const labelY = compact ? -radius - labelOffset : radius + labelOffset;
 
   const onKeyDown = (event: KeyboardEvent<SVGGElement>) => {
@@ -274,7 +278,7 @@ export const CelestialBody = forwardRef<SVGGElement, CelestialBodyProps>(functio
     >
       <g className="body-visual" pointerEvents="none">
         <g ref={artworkRef}>
-          <BodyArtwork id={body.id} radius={radius} idPrefix={definitionPrefix} musicPulseKey={musicPulseKey} />
+          {modelClock ? <AttlerockMapArtwork radius={radius} clock={modelClock}>{artwork}</AttlerockMapArtwork> : artwork}
         </g>
       </g>
       <text

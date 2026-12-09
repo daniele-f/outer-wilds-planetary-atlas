@@ -1,3 +1,4 @@
+import type { ArtworkMode } from './types/celestial';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AtlasHeader } from './components/AtlasHeader';
 import { Controls, type SimulationSpeed } from './components/Controls';
@@ -12,9 +13,10 @@ import './styles/ui.css';
 
 const ORBITS_HIDDEN_STORAGE_KEY = 'outer-wilds-atlas.orbits-hidden';
 const LABELS_HIDDEN_STORAGE_KEY = 'outer-wilds-atlas.labels-hidden';
+const FPS_STORAGE_KEY = 'outer-wilds-atlas.show-fps';
 const SPOILERS_ENABLED_STORAGE_KEY = 'outer-wilds-atlas.spoilers-enabled';
 const MUSIC_AUTOPLAY_STORAGE_KEY = 'outer-wilds-atlas.music-autoplay';
-const IMAGE_ARTWORK_STORAGE_KEY = 'outer-wilds-atlas.image-artwork';
+const ARTWORK_STORAGE_KEY = 'outer-wilds-atlas.image-artwork';
 const BACKGROUND_STORAGE_KEY = 'outer-wilds-atlas.background';
 const PANEL_ANIMATION_MILLISECONDS = 220;
 
@@ -32,13 +34,23 @@ function hasStoredValue(key: string): boolean {
   try { return window.localStorage.getItem(key) !== null; } catch { return false; }
 }
 
-function writeStoredBoolean(key: string, value: boolean): void {
+function writeSetting(key: string, value: boolean | string): void {
   try {
     window.localStorage.setItem(key, String(value));
   } catch {
     // Storage can be unavailable in privacy-restricted browser contexts.
   }
 }
+function readArtworkMode(): ArtworkMode {
+  try {
+    const value = window.localStorage.getItem(ARTWORK_STORAGE_KEY);
+    if (value === 'true' || value === 'alternative') return 'alternative';
+    return value === '3d' ? '3d' : 'default';
+  } catch {
+    return 'default';
+  }
+}
+
 function readStoredBackground(): BackgroundPreset {
   if (typeof window === 'undefined') return 'deep-space';
   const value = window.localStorage.getItem(BACKGROUND_STORAGE_KEY);
@@ -55,9 +67,10 @@ export default function App() {
   const [panelClosing, setPanelClosing] = useState(false);
   const [orbitsHidden, setOrbitsHidden] = useState(() => readStoredBoolean(ORBITS_HIDDEN_STORAGE_KEY));
   const [labelsHidden, setLabelsHidden] = useState(() => readStoredBoolean(LABELS_HIDDEN_STORAGE_KEY));
+  const [showFps, setShowFps] = useState(() => readStoredBoolean(FPS_STORAGE_KEY));
   const [spoilersEnabled, setSpoilersEnabled] = useState(() => readStoredBoolean(SPOILERS_ENABLED_STORAGE_KEY));
   const [musicAutoplayEnabled, setMusicAutoplayEnabled] = useState(() => readStoredBoolean(MUSIC_AUTOPLAY_STORAGE_KEY));
-  const [imageArtworkEnabled, setImageArtworkEnabled] = useState(() => readStoredBoolean(IMAGE_ARTWORK_STORAGE_KEY));
+  const [artworkMode, setArtworkMode] = useState(readArtworkMode);
   const [backgroundPreset, setBackgroundPreset] = useState<BackgroundPreset>(readStoredBackground);
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [musicPlayerMinimized, setMusicPlayerMinimized] = useState(false);
@@ -100,13 +113,14 @@ export default function App() {
     : NAVIGATION_BODY_IDS.filter((id) => id !== 'quantum-moon' && id !== 'sun-station' && id !== 'white-hole-station' && id !== 'white-hole' && id !== 'orbital-probe-cannon');
   const simulationSpeed = paused ? 0 : speed;
 
-  useEffect(() => writeStoredBoolean(ORBITS_HIDDEN_STORAGE_KEY, orbitsHidden), [orbitsHidden]);
-  useEffect(() => writeStoredBoolean(LABELS_HIDDEN_STORAGE_KEY, labelsHidden), [labelsHidden]);
+  useEffect(() => writeSetting(ORBITS_HIDDEN_STORAGE_KEY, orbitsHidden), [orbitsHidden]);
+  useEffect(() => writeSetting(LABELS_HIDDEN_STORAGE_KEY, labelsHidden), [labelsHidden]);
+  useEffect(() => writeSetting(FPS_STORAGE_KEY, showFps), [showFps]);
   useEffect(() => {
-    if (!spoilerPromptOpen) writeStoredBoolean(SPOILERS_ENABLED_STORAGE_KEY, spoilersEnabled);
+    if (!spoilerPromptOpen) writeSetting(SPOILERS_ENABLED_STORAGE_KEY, spoilersEnabled);
   }, [spoilerPromptOpen, spoilersEnabled]);
-  useEffect(() => writeStoredBoolean(MUSIC_AUTOPLAY_STORAGE_KEY, musicAutoplayEnabled), [musicAutoplayEnabled]);
-  useEffect(() => writeStoredBoolean(IMAGE_ARTWORK_STORAGE_KEY, imageArtworkEnabled), [imageArtworkEnabled]);
+  useEffect(() => writeSetting(MUSIC_AUTOPLAY_STORAGE_KEY, musicAutoplayEnabled), [musicAutoplayEnabled]);
+  useEffect(() => writeSetting(ARTWORK_STORAGE_KEY, artworkMode), [artworkMode]);
   useEffect(() => { window.localStorage.setItem(BACKGROUND_STORAGE_KEY, backgroundPreset); }, [backgroundPreset]);
   useEffect(() => {
     if (!spoilersEnabled && (selectedId === 'quantum-moon' || selectedId === 'sun-station' || selectedId === 'white-hole-station' || selectedId === 'white-hole' || selectedId === 'orbital-probe-cannon')) {
@@ -130,12 +144,12 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
       if (settingsOpen) {
         setSettingsOpen(false);
         return;
       }
-      if (panelOpen) {
+      if (panelOpen && !panelClosing) {
         hidePanel();
         return;
       }
@@ -144,7 +158,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [hidePanel, panelOpen, selectedId, settingsOpen]);
+  }, [hidePanel, panelClosing, panelOpen, selectedId, settingsOpen]);
 
   const selectedBodyHiddenBySpoilers = selectedId === 'quantum-moon'
     || selectedId === 'sun-station'
@@ -194,7 +208,7 @@ export default function App() {
       className={`atlas-shell${panelOpen && selectedBody !== undefined ? ' atlas-shell--panel-open' : ''}${musicPlayerMinimized ? ' atlas-shell--music-player-minimized' : ''}`}
       aria-labelledby="atlas-title"
     >
-      <AtlasHeader subtitle="A field guide to the local system" />
+      <AtlasHeader subtitle="A field guide to the local system" showFps={showFps} />
       <section ref={stageRef} className="atlas-stage" aria-label="Solar system atlas">
         <SolarSystem
           ref={solarSystemRef}
@@ -209,7 +223,7 @@ export default function App() {
           focusViewportOffsetX={focusViewportOffsetX}
           focusViewportOffsetY={focusViewportOffsetY}
           offscreenInsets={offscreenInsets}
-          imageArtworkEnabled={imageArtworkEnabled}
+          artworkMode={artworkMode}
           backgroundPreset={backgroundPreset}
         />
         {!panelVisible ? null : (
@@ -229,6 +243,8 @@ export default function App() {
           panelOpen={panelVisible}
           orbitsHidden={orbitsHidden}
           labelsHidden={labelsHidden}
+          showFps={showFps}
+          onToggleFps={() => setShowFps(current => !current)}
           onToggleOpen={() => setSettingsOpen((current) => !current)}
           onRequestClose={() => setSettingsOpen(false)}
           onToggleOrbits={() => setOrbitsHidden((current) => !current)}
@@ -237,8 +253,8 @@ export default function App() {
           onToggleSpoilers={() => setSpoilersEnabled((current) => !current)}
           musicAutoplayEnabled={musicAutoplayEnabled}
           onToggleMusicAutoplay={() => setMusicAutoplayEnabled((current) => !current)}
-          imageArtworkEnabled={imageArtworkEnabled}
-          onToggleImageArtwork={() => setImageArtworkEnabled((current) => !current)}
+          artworkMode={artworkMode}
+          onChangeArtwork={setArtworkMode}
           backgroundPreset={backgroundPreset}
           onChangeBackground={setBackgroundPreset}
         />

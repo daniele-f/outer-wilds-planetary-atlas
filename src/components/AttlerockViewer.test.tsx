@@ -1,60 +1,92 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { mountTerrain } from './attlerock/mount.mjs';
 import AttlerockViewer from './AttlerockViewer';
-vi.mock('@google/model-viewer', () => ({}));
 
-it('loads the bundled game terrain automatically and reports when it is ready', async () => {
-  const {container} = render(<AttlerockViewer />);
-  await waitFor(() => expect(container.querySelector('model-viewer')).toHaveAttribute(
-    'src', `${import.meta.env.BASE_URL}models/attlerock/scene.gltf`,
-  ));
-  const viewer = container.querySelector('model-viewer')!;
-  expect(viewer).toHaveAttribute('camera-controls');
-  expect(container.querySelector('input[type="file"]')).toBeNull();
-  fireEvent(viewer, new Event('load'));
-  expect(screen.queryByRole('status')).toBeNull();
+vi.mock('./attlerock/mount.mjs', () => ({ mountTerrain: vi.fn() }));
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+function mockControls() {
+  const controls = { dispose: vi.fn(), zoom: vi.fn(), reset: vi.fn(), setPaused: vi.fn() };
+  vi.mocked(mountTerrain).mockReturnValue(controls);
+  return controls;
+}
+
+it('reports preview and detail progress until the scene is ready', async () => {
+  const { dispose } = mockControls();
+  const { unmount } = render(<AttlerockViewer />);
+  expect(screen.getByRole('progressbar', { name: 'Loading terrain preview' })).not.toHaveAttribute('value');
+  await waitFor(() => expect(mountTerrain).toHaveBeenCalledOnce());
+  const notify = vi.mocked(mountTerrain).mock.calls[0]![1];
+  act(() => notify({ phase: 'detail', percent: 42 }));
+  expect(screen.getByRole('progressbar', { name: 'Loading full detail' })).toHaveAttribute('value', '42');
+  act(() => notify({ phase: 'ready' }));
+  expect(screen.queryByRole('progressbar')).toBeNull();
+  unmount();
+  expect(dispose).toHaveBeenCalledOnce();
 });
 
-it('scrolls both smoke textures upward and pauses for reduced motion', async () => {
-  const motion = Object.assign(new EventTarget(), { matches: false });
-  vi.stubGlobal('matchMedia', () => motion);
-  const frames = new Map<number, FrameRequestCallback>();
-  let nextId = 0;
-  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-    frames.set(++nextId, callback);
-    return nextId;
-  });
-  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
-  const advance = (time: number) => {
-    const callbacks = Array.from(frames.values());
-    frames.clear();
-    callbacks.forEach(callback => callback(time));
-  };
-  const {container, unmount} = render(<AttlerockViewer />);
-  try {
-    await waitFor(() => expect(container.querySelector('model-viewer')).toHaveAttribute('src'));
-    const viewer = container.querySelector('model-viewer')!;
-    const materials = ['Effects_HEA_SmokeColumn_Short_mat', 'Effects_HEA_SmokeColumn_Tall_mat', 'Props_HEA_CampfireRocks_mat']
-      .map(name => ({ name, pbrMetallicRoughness: { baseColorTexture: { texture: { sampler: { setOffset: vi.fn() } } } } }));
-    Object.assign(viewer, { model: { materials }, modelIsVisible: true });
-    fireEvent(viewer, new Event('load'));
-    advance(0);
-    advance(3000);
-    const offsets = materials.map(material => material.pbrMetallicRoughness.baseColorTexture.texture.sampler.setOffset);
-    expect(offsets[0]).toHaveBeenLastCalledWith({ u: 0, v: 0.25 });
-    expect(offsets[1]).toHaveBeenLastCalledWith({ u: 0, v: 0.25 });
-    expect(offsets[2]).not.toHaveBeenCalled();
-    motion.matches = true;
-    motion.dispatchEvent(new Event('change'));
-    expect(frames.size).toBe(0);
-    motion.matches = false;
-    motion.dispatchEvent(new Event('change'));
-    expect(frames.size).toBe(1);
-  } finally {
-    unmount();
-    vi.unstubAllGlobals();
+it('retries failed detail loading and ignores events from the previous viewer', async () => {
+  const { dispose } = mockControls();
+  render(<AttlerockViewer />);
+  await waitFor(() => expect(mountTerrain).toHaveBeenCalledOnce());
+  const old = vi.mocked(mountTerrain).mock.calls[0]![1];
+  act(() => old({ phase: 'error' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(mountTerrain).toHaveBeenCalledTimes(2));
+  expect(dispose).toHaveBeenCalledOnce();
+  act(() => old({ phase: 'ready' }));
+  expect(screen.getByRole('progressbar')).toBeInTheDocument();
+});
+
+it('changes navigation and stops or resumes rotation while detail keeps loading', async () => {
+  const controls = mockControls();
+  render(<AttlerockViewer />);
+  const button = (name: string) => screen.getByRole('button', { name });
+  await waitFor(() => expect(button('Reset view')).toBeEnabled());
+  expect(screen.queryByRole('button', { name: 'Pan' })).toBeNull();
+  expect(screen.getByText(/Shift \+ drag to pan/)).toBeVisible();
+  fireEvent.click(button('Zoom in'));
+  fireEvent.click(button('Zoom out'));
+  expect(controls.zoom.mock.calls).toEqual([[true], [false]]);
+  fireEvent.click(button('Reset view'));
+  expect(controls.reset).toHaveBeenCalledOnce();
+  fireEvent.click(button('Stop'));
+  expect(controls.setPaused).toHaveBeenLastCalledWith(true);
+  act(() => vi.mocked(mountTerrain).mock.calls[0]![1]({ phase: 'detail', percent: 60 }));
+  expect(screen.getByRole('progressbar', { name: 'Loading full detail' })).toHaveValue(60);
+  fireEvent.click(button('Resume'));
+  expect(controls.setPaused).toHaveBeenLastCalledWith(false);
+  expect(mountTerrain).toHaveBeenCalledOnce();
+});
+
+it('moves the same viewer into a modal and restores focus on each dismissal', async () => {
+  const controls = mockControls();
+  render(<AttlerockViewer />);
+  const figure = screen.getByRole('figure');
+  const modal = screen.getByRole<HTMLDialogElement>('dialog', { hidden: true });
+  modal.showModal = () => { modal.open = true; };
+  modal.close = () => { modal.open = false; };
+  const expand = screen.getByRole('button', { name: 'Expand model' });
+  await waitFor(() => expect(mountTerrain).toHaveBeenCalledOnce());
+  act(() => vi.mocked(mountTerrain).mock.calls[0]![1]({ phase: 'detail', percent: 42 }));
+  for (const dismiss of [
+    () => fireEvent.click(screen.getByRole('button', { name: 'Close expanded view' })),
+    () => fireEvent(modal, new Event('cancel', { cancelable: true })),
+    () => fireEvent.click(modal),
+  ]) {
+    fireEvent.click(expand);
+    expect(screen.getByRole('dialog', { name: 'The Attlerock model' })).toContainElement(figure);
+    expect(expand).toHaveAttribute('aria-expanded', 'true');
+    dismiss();
+    expect(modal.open).toBe(false);
+    expect(figure).toBeVisible();
+    expect(modal).not.toContainElement(figure);
+    expect(expand).toHaveFocus();
+    expect(screen.getByRole('progressbar')).toHaveValue(42);
   }
-  expect(frames.size).toBe(0);
+  expect(mountTerrain).toHaveBeenCalledOnce();
+  expect(controls.dispose).not.toHaveBeenCalled();
 });

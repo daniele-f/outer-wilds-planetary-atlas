@@ -2,7 +2,7 @@
 
 import { act } from 'react';
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FrameCallback } from './hooks/useAnimationClock';
@@ -12,7 +12,11 @@ import { getBody } from './data/celestialBodies';
 import { circularPosition, composePoint } from './lib/orbits';
 import { ATLAS_VIEW_BOX, worldPointToClient } from './lib/svgViewport';
 
-vi.mock('@google/model-viewer', () => ({}));
+vi.mock('./components/attlerock/mount.mjs', () => ({
+  mountTerrain: () => ({ dispose: vi.fn(), reset: vi.fn(), zoom: vi.fn(), setPaused: vi.fn() }),
+}));
+
+vi.mock('./components/attlerock/render.mjs', () => ({ mountMapMoon: () => () => {} }));
 
 class ControlledFrames {
   private callback: FrameCallback | null = null;
@@ -138,9 +142,9 @@ describe('planetary atlas application UI', () => {
     await user.click(settings);
     expect(screen.getByRole('group', { name: 'Map display settings' })).toBeVisible();
 
-    await user.click(screen.getByRole('button', { name: 'Hide orbit lines' }));
+    await user.click(screen.getByRole('switch', { name: 'Orbit lines' }));
     expect(container.querySelector('.solar-system')).toHaveClass('solar-system--orbits-hidden');
-    await user.click(screen.getByRole('button', { name: 'Hide planet names' }));
+    await user.click(screen.getByRole('switch', { name: 'Planet names' }));
     expect(container.querySelector('.solar-system')).toHaveClass('solar-system--labels-hidden');
 
     await user.click(settings);
@@ -163,6 +167,7 @@ describe('planetary atlas application UI', () => {
 
   it('reveals the Quantum Moon from the spoiler prompt and persists the choice', async () => {
     const user = userEvent.setup();
+    localStorage.removeItem('outer-wilds-atlas.spoilers-enabled');
     const first = render(<App />);
     await user.click(screen.getByRole('button', { name: /show spoilers/i }));
     expect(first.container.querySelector('[data-body-id="quantum-moon"]')).toBeInTheDocument();
@@ -178,22 +183,20 @@ describe('planetary atlas application UI', () => {
     const user = userEvent.setup();
     const { container } = render(<App />);
     expect(container.querySelector('[data-body-id="sun-station"]')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /keep spoilers hidden/i }));
     await user.click(screen.getByRole('button', { name: 'Map settings' }));
-    await user.click(screen.getByRole('button', { name: /show spoilers/i }));
+    await user.click(screen.getByRole('switch', { name: /show spoilers/i }));
     expect(container.querySelector('[data-body-id="sun-station"]')).toBeInTheDocument();
     expect(container.querySelector('[data-hit-body-id="sun-station"]')).toBeInTheDocument();
   });
 
-  it('keeps White Hole Station visible but non-interactive until spoilers are enabled', async () => {
+  it('hides White Hole Station and the White Hole until spoilers are enabled', async () => {
     const user = userEvent.setup();
     const { container } = render(<App />);
     expect(container.querySelector('[data-body-id="white-hole-station"]')).not.toBeInTheDocument();
     expect(container.querySelector('[data-body-id="white-hole"]')).not.toBeInTheDocument();
     expect(container.querySelector('[data-hit-body-id="white-hole-station"]')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /keep spoilers hidden/i }));
     await user.click(screen.getByRole('button', { name: 'Map settings' }));
-    await user.click(screen.getByRole('button', { name: /show spoilers/i }));
+    await user.click(screen.getByRole('switch', { name: /show spoilers/i }));
     expect(container.querySelector('[data-hit-body-id="white-hole-station"]')).toBeInTheDocument();
     expect(container.querySelector('[data-hit-body-id="white-hole"]')).toBeInTheDocument();
   });
@@ -203,7 +206,7 @@ describe('planetary atlas application UI', () => {
     localStorage.setItem('outer-wilds-atlas.spoilers-enabled', 'false');
     const { container } = render(<App />);
     await user.click(screen.getByRole('button', { name: 'Map settings' }));
-    const toggle = screen.getByRole('button', { name: /show spoilers/i });
+    const toggle = screen.getByRole('switch', { name: /show spoilers/i });
     await user.click(toggle);
     expect(container.querySelector('[data-body-id="quantum-moon"]')).toBeInTheDocument();
     expect(localStorage.getItem('outer-wilds-atlas.spoilers-enabled')).toBe('true');
@@ -224,7 +227,7 @@ describe('planetary atlas application UI', () => {
     const user = userEvent.setup();
     const first = render(<App />);
     await user.click(screen.getByRole('button', { name: 'Map settings' }));
-    await user.click(screen.getByRole('button', { name: 'Hide orbit lines' }));
+    await user.click(screen.getByRole('switch', { name: 'Orbit lines' }));
     expect(first.container.querySelector('.solar-system')).toHaveClass('solar-system--orbits-hidden');
 
     first.unmount();
@@ -238,9 +241,9 @@ describe('planetary atlas application UI', () => {
     render(<App />);
 
     await user.click(screen.getByRole('button', { name: 'Map settings' }));
-    await user.click(screen.getByRole('button', { name: 'Enable autoplay music' }));
+    await user.click(screen.getByRole('switch', { name: 'Autoplay music' }));
 
-    expect(screen.getByRole('button', { name: 'Disable autoplay music' })).toBeVisible();
+    expect(screen.getByRole('switch', { name: 'Autoplay music' })).toBeChecked();
     expect(localStorage.getItem('outer-wilds-atlas.music-autoplay')).toBe('true');
   });
 
@@ -249,12 +252,35 @@ describe('planetary atlas application UI', () => {
     localStorage.setItem('outer-wilds-atlas.spoilers-enabled', 'true');
     render(<App />);
     await user.click(screen.getByRole('button', { name: 'Map settings' }));
-    await user.click(screen.getByRole('button', { name: 'Use alternative artwork' }));
-    expect(localStorage.getItem('outer-wilds-atlas.image-artwork')).toBe('true');
+    await user.click(screen.getByRole('radio', { name: 'Alternative' }));
+    expect(localStorage.getItem('outer-wilds-atlas.image-artwork')).toBe('alternative');
     expect(document.querySelector('.body-image--sun')?.getAttribute('href')).toMatch(/\/images\/sun\.png$/);
     expect(Number(document.querySelector('.body-image--sun')?.getAttribute('width'))).toBeGreaterThan(86);
     expect(document.querySelector('.interloper-tail-image')?.getAttribute('href')).toMatch(/the_interloper_tail\.png$/);
-    expect(document.querySelector('.interloper-tail-image')).toHaveAttribute('transform', 'rotate(10)');
+    expect(document.querySelector('.interloper-tail-image')).toHaveAttribute('transform', 'rotate(-20)');
+  });
+
+  it('migrates the previous artwork choice and uses 3D only for the Attlerock', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('outer-wilds-atlas.image-artwork', 'true');
+    const first = render(<App />);
+    await user.click(screen.getByRole('button', { name: 'Map settings' }));
+    expect(screen.getByRole('radio', { name: 'Alternative' })).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: '3D' }));
+    expect(first.container.querySelector('[data-body-id="attlerock"] .attlerock-map-art')).toBeInTheDocument();
+    expect(first.container.querySelectorAll('.attlerock-map-art')).toHaveLength(1);
+    expect(first.container.querySelector('.sun-art')).toBeInTheDocument();
+    expect(first.container.querySelector('.body-image')).toBeNull();
+    first.unmount();
+
+    const second = render(<App />);
+    await user.click(screen.getByRole('button', { name: 'Map settings' }));
+    const group = within(screen.getByRole('group', { name: 'Current artwork' }));
+    expect(group.getByRole('radio', { name: '3D' })).toBeChecked();
+    await user.click(group.getByRole('radio', { name: 'Default' }));
+    expect(group.getAllByRole('radio', { checked: true })).toEqual([group.getByRole('radio', { name: 'Default' })]);
+    expect(second.container.querySelector('.attlerock-map-art')).toBeNull();
+    expect(second.container.querySelector('.body-art--attlerock')).toBeInTheDocument();
   });
 
   it('moves the settings trigger beside an open information panel', async () => {
@@ -290,6 +316,7 @@ describe('planetary atlas application UI', () => {
     expect(container.querySelector('.camera-world')).toHaveAttribute('transform', 'translate(-206 0) scale(1)');
 
     await user.click(screen.getByRole('button', { name: 'Close Sun details' }));
+    await waitFor(() => expect(container.querySelector('.info-panel')).toBeNull());
     finishFocusTransition(2_000);
 
     expect(container.querySelector('.camera-world')).toHaveAttribute('transform', 'translate(0 0) scale(1)');
@@ -319,6 +346,7 @@ describe('planetary atlas application UI', () => {
     expect(container.querySelector('.camera-world')).toHaveAttribute('transform', 'translate(0 -155) scale(1)');
 
     await user.click(screen.getByRole('button', { name: 'Close Sun details' }));
+    await waitFor(() => expect(container.querySelector('.info-panel')).toBeNull());
     finishFocusTransition(2_000);
     expect(container.querySelector('.camera-world')).toHaveAttribute('transform', 'translate(0 0) scale(1)');
   });
@@ -483,6 +511,7 @@ describe('planetary atlas application UI', () => {
 
   it('wraps focused navigation through the Quantum Moon and back to the Sun', async () => {
     const user = userEvent.setup();
+    localStorage.setItem('outer-wilds-atlas.spoilers-enabled', 'true');
     const { container } = render(<App />);
     act(() => frames.step(0));
 
@@ -502,7 +531,7 @@ describe('planetary atlas application UI', () => {
     expect(screen.getByRole('complementary', { name: 'Quantum Moon' })).toBeVisible();
   });
 
-  it('navigates outward from the Sun before visiting the Interloper and Quantum Moon', async () => {
+  it('navigates outward through every visible destination with spoilers hidden', async () => {
     const user = userEvent.setup();
     render(<App />);
     screen.getByRole('button', { name: 'Sun, Star' }).focus();
@@ -518,7 +547,6 @@ describe('planetary atlas application UI', () => {
       "Giant's Deep",
       'Dark Bramble',
       'The Interloper',
-      'Quantum Moon',
       'Sun',
     ];
 
@@ -538,13 +566,14 @@ describe('planetary atlas application UI', () => {
     const buttons = within(actions).getAllByRole('button');
 
     expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
-      'Previous destination: Quantum Moon',
+      'Previous destination: The Interloper',
       'Next destination: The Hourglass Twins',
       'Focus camera on Sun',
     ]);
   });
 
   it('makes the Quantum Moon jump on every click without opening its panel', () => {
+    localStorage.setItem('outer-wilds-atlas.spoilers-enabled', 'true');
     const { container } = render(<App />);
     const moon = container.querySelector('[data-body-id="quantum-moon"]');
     const moonHitArea = container.querySelector('[data-hit-body-id="quantum-moon"]');
